@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hacker's Almanac: AV Edition</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;700&family=Ma+Shan+Zheng&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.9.1/gsap.min.js"></script>
+
+    <style>
+        :root {
+            --glass-bg: rgba(5, 7, 15, 0.85);
+            --glass-border: rgba(255, 255, 255, 0.15);
+            --text-main: #ffffff;
+            --text-dim: #8892b0;
+            --theme-main: #00f3ff;
+            --theme-accent: #bc13fe;
+        }
+
+        body { 
+            margin: 0; overflow: hidden; 
+            background-color: #020205;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--text-main);
+            user-select: none;
+        }
+
+        /* --- 3D Canvas --- */
+        #canvas-container {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 1;
+        }
+
+        /* --- UI Layer --- */
+        #ui-layer {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 2; pointer-events: none;
+        }
+
+        /* Header */
+        .hud-header {
+            position: absolute; top: 0; left: 0; width: 100%;
+            padding: 25px 40px; box-sizing: border-box;
+            display: flex; justify-content: space-between; align-items: flex-start;
+            pointer-events: auto;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.95), transparent);
+        }
+
+        h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.4rem; margin: 0;
+            text-transform: uppercase; letter-spacing: 4px;
+            color: var(--theme-main);
+            border-left: 4px solid var(--theme-main);
+            padding-left: 20px;
+            transition: color 0.5s, border-color 0.5s;
+        }
+
+        .date-display { text-align: right; }
+        .day-number { 
+            font-size: 2.2rem; font-weight: 700; line-height: 1; 
+            color: var(--theme-accent); 
+            text-shadow: 0 0 20px rgba(255,255,255,0.2); 
+            transition: color 0.5s;
+        }
+        .clock-display { color: var(--text-dim); font-size: 0.8rem; margin-top: 5px; font-family: 'Orbitron', sans-serif; }
+
+        /* Controls Row */
+        .top-controls {
+            position: absolute; top: 25px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 15px; pointer-events: auto;
+        }
+
+        .hud-btn {
+            background: rgba(0,0,0,0.8); border: 1px solid var(--theme-main);
+            color: var(--theme-main);
+            border-radius: 4px; padding: 6px 12px; cursor: pointer;
+            transition: 0.3s; font-family: 'Orbitron', sans-serif; font-size: 0.7rem; letter-spacing: 1px;
+        }
+        .hud-btn:hover { background: var(--theme-main); color: #000; }
+        .hud-btn.active { background: var(--theme-main); color: #000; font-weight: bold; }
+
+        /* --- LEFT PANEL --- */
+        .info-panel {
+            position: absolute;
+            left: 5%; top: 53%; transform: translateY(-50%);
+            width: 32%; min-width: 350px; max-width: 480px;
+            pointer-events: auto;
+            display: flex; flex-direction: column; gap: 20px;
+        }
+
+        .card-content {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-left: 3px solid var(--theme-main);
+            padding: 40px; 
+            box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+            position: relative;
+            transition: border-color 0.5s;
+        }
+        
+        .card-content::before { content: ""; position: absolute; top: -1px; right: -1px; width: 30px; height: 2px; background: var(--theme-accent); transition: background 0.5s; }
+        .card-content::after { content: ""; position: absolute; bottom: -1px; right: -1px; width: 2px; height: 30px; background: var(--theme-accent); transition: background 0.5s; }
+
+        .tag { 
+            font-size: 0.75rem; letter-spacing: 2px; text-transform: uppercase; 
+            color: var(--text-dim); margin-bottom: 15px; display: block; font-weight: bold;
+            border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px;
+        }
+        
+        .concept-title {
+            font-size: 2.5rem; margin: 0 0 20px 0; line-height: 1.1;
+            font-family: 'Orbitron', sans-serif; color: #fff;
+            text-shadow: 0px 4px 15px rgba(0,0,0,0.5);
+        }
+        .lang-zh .concept-title { font-family: 'Ma Shan Zheng', cursive; }
+
+        .concept-def { 
+            font-size: 1.1rem; color: var(--theme-main); line-height: 1.6; margin-bottom: 20px; 
+            font-weight: 300; transition: color 0.5s;
+        }
+        .concept-deep { font-size: 0.9rem; color: #ccc; line-height: 1.6; }
+        .concept-extra { 
+            font-size: 0.75rem; color: var(--theme-accent); margin-top: 20px; 
+            font-style: italic; text-align: right; opacity: 0.9; transition: color 0.5s;
+        }
+
+        .controls-area { display: flex; gap: 10px; margin-top: 10px; }
+        .btn {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.03); color: var(--theme-main);
+            border: 1px solid var(--theme-main);
+            padding: 15px 0; font-family: 'Orbitron', monospace;
+            font-size: 0.9rem; cursor: pointer;
+            transition: 0.3s; text-transform: uppercase; letter-spacing: 2px;
+            clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        }
+        .btn:hover { background: var(--theme-main); color: #000; box-shadow: 0 0 20px var(--theme-main); }
+
+        /* Loader */
+        #loader {
+            position: fixed; top:0; left:0; width:100%; height:100%;
+            background: #020205; z-index: 99; color: var(--theme-main);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            font-family: 'Orbitron', sans-serif; letter-spacing: 5px;
+            transition: opacity 0.6s;
+        }
+        #start-btn {
+            margin-top: 30px; padding: 15px 40px; font-size: 1.2rem;
+            background: transparent; border: 2px solid var(--theme-main); color: var(--theme-main);
+            cursor: pointer; font-family: 'Orbitron', sans-serif;
+            transition: 0.3s; animation: pulse 2s infinite;
+        }
+        #start-btn:hover { background: var(--theme-main); color: #000; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(0, 243, 255, 0.4); } 70% { box-shadow: 0 0 0 20px rgba(0, 243, 255, 0); } 100% { box-shadow: 0 0 0 0 rgba(0, 243, 255, 0); } }
+    </style>
+</head>
+<body class="lang-en">
+
+<div id="loader">
+    <div>HACKER'S ALMANAC</div>
+    <button id="start-btn" onclick="app.initAudio()">INITIALIZE SYSTEM</button>
+</div>
+
+<div id="canvas-container"></div>
+
+<div id="ui-layer">
+    <div class="hud-header">
+        <h1>Hacker's Almanac</h1>
+        
+        <div class="top-controls">
+            <button class="hud-btn" id="btn-audio" onclick="app.toggleMute()">AUDIO: ON</button>
+            <button class="hud-btn" id="btn-lang" onclick="app.toggleLang()">LANG: EN</button>
+        </div>
+
+        <div class="date-display">
+            <div class="day-number" id="ui-date">DAY 000</div>
+            <div class="clock-display" id="ui-clock">00:00:00</div>
+        </div>
+    </div>
+
+    <div class="info-panel">
+        <div class="card-content">
+            <span class="tag" id="ui-type">System Ready</span>
+            <h2 class="concept-title" id="ui-title">Standby</h2>
+            <div class="concept-def" id="ui-def">Waiting for user input...</div>
+            <div class="concept-deep" id="ui-deep"></div>
+            <div class="concept-extra" id="ui-extra"></div>
+        </div>
+        
+        <div class="controls-area">
+            <button class="btn" id="btn-prev" onclick="app.prev()"> &lt; PREV </button>
+            <button class="btn" id="btn-next" onclick="app.next()"> NEXT &gt; </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- 1. AUDIO ENGINE (Web Audio API) ---
+    class AudioEngine {
+        constructor() {
+            this.ctx = null;
+            this.masterGain = null;
+            this.isMuted = false;
+            this.oscillators = []; // Track drone oscs
+        }
+
+        init() {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioContext();
+            this.masterGain = this.ctx.createGain();
+            this.masterGain.gain.value = 0.15; // Master volume
+            this.masterGain.connect(this.ctx.destination);
+            this.startDrone();
+        }
+
+        toggleMute() {
+            if(!this.ctx) return;
+            this.isMuted = !this.isMuted;
+            
+            // Smooth fade
+            const target = this.isMuted ? 0 : 0.15;
+            this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.1);
+            
+            return this.isMuted;
+        }
+
+        startDrone() {
+            // Binaural Beat Drone (Sci-Fi Hum)
+            // Osc 1: 55Hz (A1)
+            const osc1 = this.ctx.createOscillator();
+            osc1.type = 'sine';
+            osc1.frequency.value = 55;
+            
+            // Osc 2: 57Hz (Create beating pulse)
+            const osc2 = this.ctx.createOscillator();
+            osc2.type = 'sine'; // 'triangle' is rougher, sine is smoother
+            osc2.frequency.value = 57;
+
+            // Filter to muffle sounds
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = 200;
+
+            const droneGain = this.ctx.createGain();
+            droneGain.gain.value = 0.3;
+
+            osc1.connect(filter);
+            osc2.connect(filter);
+            filter.connect(droneGain);
+            droneGain.connect(this.masterGain);
+
+            osc1.start();
+            osc2.start();
+            this.oscillators.push(osc1, osc2);
+        }
+
+        playDataChirp() {
+            if(this.isMuted) return;
+            const t = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(800, t);
+            osc.frequency.exponentialRampToValueAtTime(2000, t + 0.05);
+            
+            gain.gain.setValueAtTime(0.05, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+
+            osc.connect(gain);
+            gain.connect(this.masterGain);
+            
+            osc.start(t);
+            osc.stop(t + 0.06);
+        }
+
+        playWhoosh() {
+            if(this.isMuted) return;
+            const t = this.ctx.currentTime;
+            
+            // White Noise Buffer
+            const bufferSize = this.ctx.sampleRate * 1.5; // 1.5 seconds
+            const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = buffer;
+
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(100, t);
+            filter.frequency.exponentialRampToValueAtTime(2000, t + 0.5); // Sweep up
+
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0, t);
+            gain.gain.linearRampToValueAtTime(0.1, t + 0.3);
+            gain.gain.linearRampToValueAtTime(0, t + 1.0);
+
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.masterGain);
+
+            noise.start(t);
+        }
+    }
+
+    // --- 2. DATA & LOGIC ---
+    class Random {
+        constructor(seed) { this.seed = seed; }
+        next() { this.seed = (this.seed * 9301 + 49297) % 233280; return this.seed / 233280; }
+        between(min, max) { return min + this.next() * (max - min); }
+        choice(arr) { return arr[Math.floor(this.next() * arr.length)]; }
+        bool() { return this.next() > 0.5; }
+    }
+
+    const CORE_DATA = [
+        { en: {t:"Pareto Principle", d:"80% of effects come from 20% of causes.", dd:"Fixing the top 20% of bugs often solves 80% of crashes.", ex:"Vilfredo Pareto, 1906."}, zh: {t:"帕累托法则", d:"80% 的后果源于 20% 的原因。", dd:"修复 20% 最关键的 Bug 能解决 80% 的问题。", ex:"维尔弗雷多·帕累托，1906年。"} },
+        { en: {t:"Conway's Law", d:"Systems mirror org structure.", dd:"Disconnected teams build disconnected software.", ex:"Melvin Conway, 1967."}, zh: {t:"康威定律", d:"系统设计反映组织沟通结构。", dd:"团队沟通不畅会导致软件模块缺乏联系。", ex:"梅尔文·康威，1967年。"} },
+        { en: {t:"Brooks' Law", d:"Adding manpower to late project delays it.", dd:"Nine women cannot make a baby in one month.", ex:"Fred Brooks, 1975."}, zh: {t:"布鲁克斯定律", d:"向延期项目加人会使其更慢。", dd:"所谓的“人月”是神话。", ex:"弗雷德·布鲁克斯，1975年。"} },
+        { en: {t:"CAP Theorem", d:"Consistency, Availability, Partition Tolerance. Pick two.", dd:"Distributed systems trade-offs are unavoidable.", ex:"Eric Brewer, 2000."}, zh: {t:"CAP 定理", d:"一致性、可用性、分区容错性，三者不可兼得。", dd:"分布式系统的权衡是不可避免的。", ex:"埃里克·布鲁尔，2000年。"} },
+        { en: {t:"Moore's Law", d:"Computing power doubles every 2 years.", dd:"Exponential growth of transistors.", ex:"Gordon Moore, 1965."}, zh: {t:"摩尔定律", d:"计算能力每两年翻一番。", dd:"晶体管数量的指数级增长。", ex:"戈登·摩尔，1965年。"} },
+        { en: {t:"Metcalfe's Law", d:"Value = Users².", dd:"Network effects drive monopolies.", ex:"Robert Metcalfe, 1980."}, zh: {t:"梅特卡夫定律", d:"网络价值与用户数的平方成正比。", dd:"网络效应驱动了垄断。", ex:"罗伯特·梅特卡夫，1980年。"} },
+        { en: {t:"Murphy's Law", d:"What can go wrong, will.", dd:"Design for failure.", ex:"Edward Murphy, 1949."}, zh: {t:"墨菲定律", d:"凡是可能出错的事，就一定会出错。", dd:"为失败而设计。", ex:"爱德华·墨菲，1949年。"} },
+        { en: {t:"Parkinson's Law", d:"Work expands to fill time.", dd:"Deadlines dictate effort.", ex:"Cyril Parkinson, 1955."}, zh: {t:"帕金森定律", d:"工作会自动膨胀，直到占满所有可用时间。", dd:"截止日期决定了工作量。", ex:"西里尔·帕金森，1955年。"} },
+        { en: {t:"Hofstadter's Law", d:"It always takes longer than you expect.", dd:"Even when you account for this law.", ex:"Douglas Hofstadter, 1979."}, zh: {t:"霍夫施塔特定律", d:"做事花费的时间总是比预期的长。", dd:"即使你已经考虑到了本定律。", ex:"道格拉斯·霍夫施塔特，1979年。"} },
+        { en: {t:"Linus's Law", d:"Given enough eyeballs, all bugs are shallow.", dd:"The power of open source review.", ex:"Eric S. Raymond, 1999."}, zh: {t:"莱纳斯定律", d:"只要有足够多的眼睛，所有Bug都是显而易见的。", dd:"开源审查的力量。", ex:"埃里克·S·雷蒙德，1999年。"} },
+        { en: {t:"Sturgeon's Law", d:"90% of everything is crap.", dd:"Filter the noise to find the signal.", ex:"Theodore Sturgeon, 1957."}, zh: {t:"斯特金定律", d:"任何事物中90%都是垃圾。", dd:"过滤噪音，寻找信号。", ex:"西奥多·斯特金，1957年。"} },
+        { en: {t:"Knuth's Optimization", d:"Premature optimization is the root of all evil.", dd:"Make it work, then make it fast.", ex:"Donald Knuth, 1974."}, zh: {t:"高德纳优化原则", d:"过早优化是万恶之源。", dd:"先让它运行，再让它变快。", ex:"唐纳德·高德纳，1974年。"} },
+        { en: {t:"Amara's Law", d:"We overestimate tech in short term, underestimate in long term.", dd:"The Hype Cycle.", ex:"Roy Amara, 1960s."}, zh: {t:"阿马拉定律", d:"我们高估技术的短期影响，低估其长期影响。", dd:"技术成熟度曲线的基础。", ex:"罗伊·阿马拉，60年代。"} },
+        { en: {t:"Dunbar's Number", d:"Social limit of ~150 stable relationships.", dd:"Organizational scaling limit.", ex:"Robin Dunbar, 1990s."}, zh: {t:"邓巴数字", d:"维持稳定社会关系的上限约150人。", dd:"组织规模扩张的瓶颈。", ex:"罗宾·邓巴，90年代。"} },
+        { en: {t:"Byzantine Generals", d:"Consensus in a distributed system with liars.", dd:"Blockchain foundation.", ex:"Lamport, 1982."}, zh: {t:"拜占庭将军问题", d:"在有撒谎者的情况下达成分布式共识。", dd:"区块链的基础。", ex:"兰波特等，1982年。"} },
+        { en: {t:"Lindy Effect", d:"The longer something lasts, the longer it will last.", dd:"Old tech is reliable.", ex:"Albert Goldman, 1964."}, zh: {t:"林迪效应", d:"事物存在越久，它未来的预期寿命就越长。", dd:"老技术更可靠。", ex:"阿尔伯特·高德曼，1964年。"} },
+        { en: {t:"Kerckhoffs's Principle", d:"Security is not secrecy.", dd:"Only the key should be hidden.", ex:"Auguste Kerckhoffs, 1883."}, zh: {t:"柯克霍夫原则", d:"安全不等于保密。", dd:"只有密钥需要保密。", ex:"奥古斯特·柯克霍夫，1883年。"} }
+    ];
+    
+    const SYNTHESIS = {
+        en: {
+            concepts: ["Idempotency", "Immutability", "Latency", "Throughput", "Sharding", "Replication", "Caching", "Recursion", "Concurrency", "Atomicity", "Encryption", "Virtualization", "Observability", "Inheritance", "Polymorphism", "Abstraction", "Coupling", "Cohesion", "Serialization", "Indexing", "Throttling", "Consistency", "Availability", "Partitioning", "Containerization", "Dependency", "Refactoring", "Testing", "Logging", "Tracing", "Metrics", "Compilation", "Authentication", "Hashing"],
+            forms: ["Law", "Principle", "Paradox", "Dilemma", "Theorem", "Rule", "Theory", "Fallacy", "Effect"],
+            definitions: [ "Ensures system stability under load.", "Reduces complexity at the cost of speed.", "Increases reliability but adds latency.", "Is the enemy of premature optimization.", "Requires strict discipline to maintain.", "Fails silently in distributed systems.", "Scales linearly but degrades exponentially." ],
+            deep: [ "Often ignored by junior developers until it causes a production outage.", "A fundamental concept in modern distributed architecture.", "Critical for maintaining high-availability SLAs.", "The foundation of scalable cloud-native applications.", "Historically difficult to implement correctly without side effects." ],
+            origins: [ "Common engineering best practice.", "Derived from Queueing Theory.", "Standard in SRE.", "Taught in Advanced Algorithms.", "System Design rule of thumb." ]
+        },
+        zh: {
+            concepts: ["幂等性", "不可变性", "延迟", "吞吐量", "分片", "复制", "缓存", "递归", "并发", "原子性", "加密", "虚拟化", "可观测性", "继承", "多态", "抽象", "耦合", "内聚", "序列化", "索引", "节流", "一致性", "可用性", "分区", "容器化", "依赖", "重构", "测试", "日志", "追踪", "指标", "编译", "认证", "哈希"],
+            forms: ["定律", "原则", "悖论", "困境", "定理", "法则", "理论", "谬误", "效应"],
+            definitions: [ "在负载下确保系统稳定性。", "以速度为代价降低复杂性。", "提高可靠性但增加延迟。", "是过早优化的敌人。", "需要严格的纪律来维持。", "在分布式系统中会静默失败。", "线性扩展但指数级退化。" ],
+            deep: [ "初级开发者常忽略这一点，直到引发生产事故。", "现代分布式架构的基本概念。", "对于维持高可用性 SLA 至关重要。", "云原生应用可扩展性的基础。", "历史上很难正确实现且无副作用。" ],
+            origins: [ "通用工程最佳实践。", "源自排队论。", "网站可靠性工程 (SRE) 标准。", "高级算法课程教学内容。", "系统设计面试中的经验法则。" ]
+        }
+    };
+
+    function buildLibrary() {
+        let lib = [...CORE_DATA];
+        for(let i=0; i<350; i++) {
+            const rng = new Random(i); 
+            const iCon = Math.floor(rng.next() * SYNTHESIS.en.concepts.length);
+            const iForm = Math.floor(rng.next() * SYNTHESIS.en.forms.length);
+            const iDef = Math.floor(rng.next() * SYNTHESIS.en.definitions.length);
+            const iDeep = Math.floor(rng.next() * SYNTHESIS.en.deep.length);
+            const iOrg = Math.floor(rng.next() * SYNTHESIS.en.origins.length);
+            lib.push({
+                en: { t: `The ${SYNTHESIS.en.concepts[iCon]} ${SYNTHESIS.en.forms[iForm]}`, d: SYNTHESIS.en.definitions[iDef], dd: SYNTHESIS.en.deep[iDeep], ex: SYNTHESIS.en.origins[iOrg] },
+                zh: { t: `${SYNTHESIS.zh.concepts[iCon]} ${SYNTHESIS.zh.forms[iForm]}`, d: SYNTHESIS.zh.definitions[iDef], dd: SYNTHESIS.zh.deep[iDeep], ex: SYNTHESIS.zh.origins[iOrg] }
+            });
+        }
+        let seed = 999; const srng = new Random(seed);
+        for (let i = lib.length - 1; i > 0; i--) {
+            const j = Math.floor(srng.next() * (i + 1));
+            [lib[i], lib[j]] = [lib[j], lib[i]];
+        }
+        return lib;
+    }
+
+    const PALETTES = [
+        { name: "Cyber", main: 0x00f3ff, accent: 0xbc13fe, bg: 0x020205 },
+        { name: "Matrix", main: 0x00ff41, accent: 0x008f11, bg: 0x000500 },
+        { name: "Sunset", main: 0xff9f43, accent: 0xee5253, bg: 0x100505 },
+        { name: "Ice",    main: 0xa0e7e5, accent: 0x74b9ff, bg: 0x050a10 },
+        { name: "Golden", main: 0xffd700, accent: 0xffaa00, bg: 0x151000 },
+        { name: "Void",   main: 0xffffff, accent: 0x636e72, bg: 0x000000 },
+    ];
+
+    // --- 3. 3D ENGINE ---
+    class Scene3D {
+        constructor(containerId) {
+            this.container = document.getElementById(containerId);
+            this.width = window.innerWidth;
+            this.height = window.innerHeight;
+            this.mouseX = 0; this.mouseY = 0;
+
+            this.scene = new THREE.Scene();
+            this.scene.fog = new THREE.FogExp2(0x020205, 0.015);
+            this.camera = new THREE.PerspectiveCamera(60, this.width/this.height, 0.1, 1000);
+            this.camera.position.set(0, 2, 22);
+            
+            this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            this.renderer.setSize(this.width, this.height);
+            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            this.container.appendChild(this.renderer.domElement);
+
+            this.ambient = new THREE.AmbientLight(0x404040, 1.5); 
+            this.scene.add(this.ambient);
+            this.spotLight = new THREE.SpotLight(0xffffff, 2);
+            this.spotLight.position.set(15, 20, 15);
+            this.spotLight.castShadow = true;
+            this.scene.add(this.spotLight);
+            this.pointLight = new THREE.PointLight(0xffffff, 1, 50);
+            this.pointLight.position.set(-10, 5, 10);
+            this.scene.add(this.pointLight);
+
+            this.matMain = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.8, emissiveIntensity: 0.4 });
+            this.matAccent = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.6, wireframe: false });
+            this.matGlass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transmission: 0.6, opacity: 0.5, metalness: 0.1, roughness: 0.1, transparent: true });
+
+            this.artGroup = new THREE.Group();
+            this.artGroup.position.x = 12; 
+            this.scene.add(this.artGroup);
+            this.addParticles();
+
+            window.addEventListener('resize', () => this.onResize());
+            document.addEventListener('mousemove', (e) => this.onMouseMove(e));
+            this.animate();
+        }
+
+        addParticles() {
+            const geom = new THREE.BufferGeometry();
+            const count = 1000; const pos = new Float32Array(count * 3);
+            for(let i=0; i<count*3; i++) { pos[i] = (Math.random() - 0.5) * 100; }
+            geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            this.starMat = new THREE.PointsMaterial({ size: 0.1, color: 0x888888, transparent: true, opacity: 0.4 });
+            this.stars = new THREE.Points(geom, this.starMat);
+            this.scene.add(this.stars);
+        }
+
+        setTheme(palette) {
+            this.scene.fog.color.setHex(palette.bg);
+            this.scene.background = new THREE.Color(palette.bg);
+            this.matMain.color.setHex(palette.main);
+            this.matMain.emissive.setHex(palette.main);
+            this.matAccent.color.setHex(palette.accent);
+            this.matAccent.emissive.setHex(palette.accent);
+            this.starMat.color.setHex(palette.main);
+            this.pointLight.color.setHex(palette.accent);
+            this.spotLight.color.setHex(palette.main);
+            document.documentElement.style.setProperty('--theme-main', '#' + palette.main.toString(16).padStart(6,'0'));
+            document.documentElement.style.setProperty('--theme-accent', '#' + palette.accent.toString(16).padStart(6,'0'));
+        }
+
+        generateArt(dayIdx) {
+            const rng = new Random(dayIdx);
+            while(this.artGroup.children.length > 0){ 
+                let obj = this.artGroup.children[0]; if(obj.geometry) obj.geometry.dispose(); this.artGroup.remove(obj); 
+            }
+            this.artGroup.rotation.set(0,0,0);
+
+            const palette = rng.choice(PALETTES);
+            this.setTheme(palette);
+
+            const types = ['Network', 'Bars', 'Helix', 'Solar', 'Grid', 'Crystal', 'Tunnel', 'TorusChain', 'Cloud', 'Monolith', 'Rings', 'Circuit'];
+            const type = rng.choice(types);
+            this.artGroup.scale.set(0,0,0);
+            
+            switch(type) {
+                case 'Network': this.bNetwork(rng); break;
+                case 'Bars': this.bBars(rng); break;
+                case 'Helix': this.bHelix(rng); break;
+                case 'Solar': this.bSolar(rng); break;
+                case 'Grid': this.bGrid(rng); break;
+                case 'Crystal': this.bCrystal(rng); break;
+                case 'Tunnel': this.bTunnel(rng); break;
+                case 'TorusChain': this.bTorusChain(rng); break;
+                case 'Cloud': this.bCloud(rng); break;
+                case 'Monolith': this.bMonolith(rng); break;
+                case 'Rings': this.bRings(rng); break;
+                case 'Circuit': this.bCircuit(rng); break;
+            }
+            gsap.to(this.artGroup.scale, {x:1, y:1, z:1, duration:0.8, ease: "back.out(1.5)"});
+        }
+
+        // Archetypes
+        bNetwork(rng) {
+            const count = Math.floor(rng.between(6, 15));
+            const geo = rng.bool() ? new THREE.SphereGeometry(0.5,16,16) : new THREE.BoxGeometry(0.8,0.8,0.8);
+            const radius = rng.between(4, 7);
+            this.artGroup.add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.5, 0), this.matMain));
+            for(let i=0; i<count; i++) {
+                const theta = rng.between(0, 6.28), phi = rng.between(0, 3.14), r = rng.between(3, radius);
+                const x = r * Math.sin(phi) * Math.cos(theta), y = r * Math.sin(phi) * Math.sin(theta), z = r * Math.cos(phi);
+                const mesh = new THREE.Mesh(geo, this.matAccent); mesh.position.set(x,y,z); mesh.lookAt(0,0,0);
+                this.artGroup.add(mesh); this.addLine(new THREE.Vector3(0,0,0), new THREE.Vector3(x,y,z));
+            }
+        }
+        bBars(rng) {
+            const count = Math.floor(rng.between(5, 12));
+            const width = rng.between(0.5, 1.2), spacing = width + 0.5, startX = -((count * spacing)/2);
+            const isRound = rng.bool();
+            for(let i=0; i<count; i++) {
+                const h = rng.between(2, 10);
+                const geo = isRound ? new THREE.CylinderGeometry(width/2, width/2, h, 16) : new THREE.BoxGeometry(width, h, width);
+                const mesh = new THREE.Mesh(geo, i%2===0 ? this.matMain : this.matAccent);
+                mesh.position.set(startX + i*spacing, h/2 - 3, 0); this.artGroup.add(mesh);
+            }
+            const base = new THREE.Mesh(new THREE.BoxGeometry(count*spacing + 2, 0.2, 4), this.matGlass);
+            base.position.y = -3.2; this.artGroup.add(base);
+        }
+        bHelix(rng) {
+            const count = 20, height = 10, radius = 3, twist = rng.between(2, 5);
+            for(let i=0; i<count; i++) {
+                const y = (i/count)*height - height/2;
+                const angle = (i/count) * Math.PI * twist;
+                const x1 = Math.cos(angle) * radius, z1 = Math.sin(angle) * radius;
+                const x2 = Math.cos(angle + Math.PI) * radius, z2 = Math.sin(angle + Math.PI) * radius;
+                const bGeo = new THREE.SphereGeometry(0.3, 8, 8);
+                const m1 = new THREE.Mesh(bGeo, this.matMain); m1.position.set(x1,y,z1);
+                const m2 = new THREE.Mesh(bGeo, this.matAccent); m2.position.set(x2,y,z2);
+                this.artGroup.add(m1); this.artGroup.add(m2);
+                this.addLine(new THREE.Vector3(x1,y,z1), new THREE.Vector3(x2,y,z2));
+            }
+        }
+        bSolar(rng) {
+            this.artGroup.add(new THREE.Mesh(new THREE.SphereGeometry(2, 32, 32), this.matMain));
+            const planets = Math.floor(rng.between(3, 7));
+            for(let i=0; i<planets; i++) {
+                const r = 3 + i * 1.5, angle = rng.between(0, 6.28);
+                const x = Math.cos(angle)*r, z = Math.sin(angle)*r;
+                const p = new THREE.Mesh(new THREE.SphereGeometry(rng.between(0.3, 0.8), 16, 16), this.matAccent);
+                p.position.set(x, 0, z); this.artGroup.add(p);
+                const ringGeo = new THREE.TorusGeometry(r, 0.02, 8, 64); ringGeo.rotateX(Math.PI/2);
+                this.artGroup.add(new THREE.Mesh(ringGeo, this.matGlass));
+            }
+            this.artGroup.rotation.x = 0.5;
+        }
+        bGrid(rng) {
+            const geo = new THREE.PlaneGeometry(10, 10, 8, 8);
+            const pos = geo.attributes.position;
+            for(let i=0; i<pos.count; i++) pos.setZ(i, Math.sin(i * 0.5) * rng.between(0.5, 1.5));
+            geo.computeVertexNormals(); geo.rotateX(-Math.PI/2);
+            this.artGroup.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: this.matMain.color, wireframe: true })));
+            for(let i=0; i<5; i++) {
+                const c = new THREE.Mesh(new THREE.BoxGeometry(0.5,0.5,0.5), this.matAccent);
+                c.position.set(rng.between(-4,4), rng.between(1,3), rng.between(-4,4)); this.artGroup.add(c);
+            }
+        }
+        bCrystal(rng) {
+            const geo = new THREE.IcosahedronGeometry(3, 0);
+            this.artGroup.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: this.matMain.color, roughness: 0.1, metalness: 0.9, flatShading: true })));
+            const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: this.matAccent.color, wireframe: true, transparent: true, opacity: 0.3 }));
+            wire.scale.set(1.2,1.2,1.2); this.artGroup.add(wire);
+        }
+        bTunnel(rng) {
+            const count = 15;
+            for(let i=0; i<count; i++) {
+                const size = 1 + i * 0.8;
+                const geo = rng.bool() ? new THREE.TorusGeometry(size, 0.1, 8, 4) : new THREE.RingGeometry(size, size+0.2, 4);
+                const mesh = new THREE.Mesh(geo, i%2==0 ? this.matMain : this.matAccent);
+                mesh.position.z = -i * 1.5 + 5; mesh.rotation.z = i * 0.2; this.artGroup.add(mesh);
+            }
+            this.artGroup.rotation.y = Math.PI/2;
+        }
+        bTorusChain(rng) {
+            for(let i=0; i<5; i++) {
+                const mesh = new THREE.Mesh(new THREE.TorusGeometry(2, 0.4, 16, 32), i%2==0 ? this.matMain : this.matAccent);
+                mesh.position.y = (i - 2) * 2.5; mesh.rotation.x = Math.PI/2; mesh.rotation.y = i * 1.5;
+                this.artGroup.add(mesh);
+            }
+        }
+        bCloud(rng) {
+            const geo = new THREE.BoxGeometry(0.4, 0.4, 0.4);
+            for(let i=0; i<50; i++) {
+                const mesh = new THREE.Mesh(geo, rng.bool() ? this.matMain : this.matAccent);
+                mesh.position.set(rng.between(-4,4), rng.between(-4,4), rng.between(-4,4));
+                mesh.rotation.set(rng.between(0,3), rng.between(0,3), 0); this.artGroup.add(mesh);
+            }
+        }
+        bMonolith(rng) {
+            const w = rng.between(2,4), h = rng.between(6,9), d = rng.between(0.5, 1.5);
+            this.artGroup.add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshPhysicalMaterial({ color: this.matMain.color, transmission: 0.5 })));
+            for(let i=0; i<5; i++) {
+                const l = new THREE.Mesh(new THREE.PlaneGeometry(w+1, 0.1), this.matAccent);
+                l.position.y = rng.between(-h/2, h/2); l.position.z = d/2 + 0.1; this.artGroup.add(l);
+            }
+        }
+        bRings(rng) {
+            for(let i=0; i<6; i++) {
+                const mesh = new THREE.Mesh(new THREE.TorusGeometry(1+i, 0.05, 8, 64), this.matMain);
+                mesh.rotation.x = rng.between(0, 3); mesh.rotation.y = rng.between(0, 3); this.artGroup.add(mesh);
+            }
+            this.artGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.8, 32, 32), this.matAccent));
+        }
+        bCircuit(rng) {
+            const size = 6;
+            this.artGroup.add(new THREE.Mesh(new THREE.BoxGeometry(size, 0.2, size), this.matGlass));
+            const chips = Math.floor(rng.between(5, 10));
+            for(let i=0; i<chips; i++) {
+                const w = rng.between(0.5, 1.5), d = rng.between(0.5, 1.5);
+                const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, d), this.matAccent);
+                mesh.position.set(rng.between(-2.5, 2.5), 0.25, rng.between(-2.5, 2.5));
+                this.artGroup.add(mesh);
+            }
+            this.artGroup.rotation.x = 0.5;
+        }
+        addLine(v1, v2) {
+            const g = new THREE.BufferGeometry().setFromPoints([v1,v2]);
+            this.artGroup.add(new THREE.Line(g, new THREE.LineBasicMaterial({color: 0xffffff, transparent: true, opacity: 0.2})));
+        }
+
+        onResize() {
+            this.width = window.innerWidth; this.height = window.innerHeight;
+            this.camera.aspect = this.width / this.height; this.camera.updateProjectionMatrix();
+            this.renderer.setSize(this.width, this.height);
+        }
+        onMouseMove(e) { this.mouseX = (e.clientX / this.width) * 2 - 1; this.mouseY = -(e.clientY / this.height) * 2 + 1; }
+        animate() {
+            requestAnimationFrame(() => this.animate());
+            const targetLook = new THREE.Vector3(5, 0, 0);
+            this.camera.lookAt(targetLook);
+            this.camera.position.x += (this.mouseX * 1 - this.camera.position.x) * 0.02;
+            this.camera.position.y += (this.mouseY * 1 + 2 - this.camera.position.y) * 0.02;
+            this.artGroup.rotation.y += 0.002; this.artGroup.rotation.z += 0.0005;
+            this.stars.rotation.y -= 0.0002;
+            this.renderer.render(this.scene, this.camera);
+        }
+    }
+
+    // --- 4. APP CONTROLLER ---
+    class App {
+        constructor() {
+            this.library = buildLibrary();
+            this.totalDays = 366; this.lang = 'en'; this.day = 1;
+            this.engine = new Scene3D('canvas-container');
+            this.audio = new AudioEngine();
+            
+            this.ui = {
+                date: document.getElementById('ui-date'),
+                type: document.getElementById('ui-type'),
+                title: document.getElementById('ui-title'),
+                def: document.getElementById('ui-def'),
+                deep: document.getElementById('ui-deep'),
+                extra: document.getElementById('ui-extra'),
+                prev: document.getElementById('btn-prev'),
+                next: document.getElementById('btn-next'),
+                loader: document.getElementById('loader'),
+                audioBtn: document.getElementById('btn-audio'),
+                langBtn: document.getElementById('btn-lang')
+            };
+            
+            this.startClock();
+        }
+
+        initAudio() {
+            this.audio.init();
+            this.ui.loader.style.opacity = 0;
+            setTimeout(() => this.ui.loader.remove(), 600);
+            // Start with today
+            const todayIndex = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / (1000*60*60*24));
+            this.loadDay(todayIndex > 0 ? todayIndex : 1);
+        }
+
+        startClock() { setInterval(() => document.getElementById('ui-clock').textContent = new Date().toLocaleTimeString('en-GB'), 1000); }
+
+        toggleMute() {
+            const muted = this.audio.toggleMute();
+            this.ui.audioBtn.textContent = muted ? "AUDIO: OFF" : "AUDIO: ON";
+            this.ui.audioBtn.classList.toggle('active', !muted);
+        }
+
+        toggleLang() {
+            this.lang = this.lang === 'en' ? 'zh' : 'en';
+            document.body.classList.toggle('lang-zh', this.lang === 'zh');
+            this.ui.langBtn.textContent = `LANG: ${this.lang.toUpperCase()}`;
+            this.ui.prev.textContent = this.lang === 'zh' ? "< 上页" : "< PREV";
+            this.ui.next.textContent = this.lang === 'zh' ? "下页 >" : "NEXT >";
+            this.renderText();
+        }
+
+        loadDay(idx) {
+            if(idx < 1) idx = this.totalDays; if(idx > this.totalDays) idx = 1;
+            this.day = idx;
+            const d = new Date(new Date().getFullYear(), 0, 1); d.setDate(d.getDate() + (idx - 1));
+            this.ui.date.textContent = `${d.toLocaleDateString('en-US', {month:'short', day:'2-digit'}).toUpperCase()} // DAY ${idx.toString().padStart(3,'0')}`;
+            this.currentData = this.library[(idx-1) % this.library.length];
+            
+            this.engine.generateArt(idx);
+            this.audio.playWhoosh();
+            this.scramble(this.ui.title, this.currentData[this.lang].t);
+            this.renderText();
+        }
+
+        scramble(el, txt) {
+            const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<>";
+            let iter = 0;
+            this.audio.playDataChirp();
+            const interval = setInterval(() => {
+                el.textContent = txt.split("").map((l, i) => {
+                    if(i < iter) return txt[i];
+                    return chars[Math.floor(Math.random() * chars.length)];
+                }).join("");
+                if(iter >= txt.length) clearInterval(interval);
+                iter += 1/2; 
+            }, 30);
+        }
+
+        renderText() {
+            const c = this.currentData[this.lang];
+            this.ui.type.textContent = `// SYSTEM_LOG_${this.day}`;
+            if(this.ui.title.textContent !== c.t) this.ui.title.textContent = c.t;
+            this.ui.def.textContent = c.d;
+            this.ui.deep.textContent = c.dd;
+            this.ui.extra.textContent = `Source: ${c.ex}`;
+        }
+
+        next() { this.loadDay(this.day + 1); }
+        prev() { this.loadDay(this.day - 1); }
+    }
+
+    const app = new App();
+</script>
+</body>
+</html>
